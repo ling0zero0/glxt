@@ -1,0 +1,25 @@
+{
+  "name": "teacher-attendance",
+  "version": "0.1.0",
+  "private": true,
+  "description": "教师考勤管理系统",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace=@glxt/client\" \"npm run dev --workspace=@glxt/api\"",
+    "dev:client": "npm run dev --workspace=@glxt/client",
+    "dev:api": "npm run dev --workspace=@glxt/api",
+    "build": "npm run build --workspace=@glxt/client && npm run build --workspace=@glxt/api",
+    "db:generate": "npm run db:generate --workspace=@glxt/api",
+    "test": "npm run test --workspace=@glxt/api",
+    "typecheck": "npm run typecheck --workspace=@glxt/client",
+    "typecheck:seed": "tsc -p tsconfig.seed.json --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

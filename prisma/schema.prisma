@@ -1,0 +1,256 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum PunchType {
+  CHECK_IN
+  CHECK_OUT
+}
+
+enum AttendanceStatus {
+  NORMAL
+  LATE
+  EARLY_LEAVE
+  LATE_AND_EARLY
+  MISSING
+  LEAVE
+  BUSINESS_TRIP
+  ABSENT
+  REST_DAY
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum ApprovalDecision {
+  APPROVED
+  REJECTED
+}
+
+model Department {
+  id        String       @id @default(cuid())
+  name      String
+  code      String?      @unique
+  parentId  String?
+  parent    Department?  @relation("DepartmentHierarchy", fields: [parentId], references: [id])
+  children  Department[] @relation("DepartmentHierarchy")
+  users     User[]
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  @@index([parentId])
+}
+
+model User {
+  id                  String                 @id @default(cuid())
+  employeeNo          String                 @unique
+  name                String
+  phone               String?                @unique
+  passwordHash        String
+  status              UserStatus             @default(ACTIVE)
+  departmentId        String
+  department          Department             @relation(fields: [departmentId], references: [id])
+  userRoles           UserRole[]
+  punchRecords        PunchRecord[]
+  attendanceSummaries AttendanceDaySummary[]
+  leaveRequests       LeaveRequest[]
+  correctionRequests  CorrectionRequest[]
+  approvalRecords     ApprovalRecord[]       @relation("UserApprovals")
+  attendanceLocks     AttendancePeriodLock[] @relation("PeriodLockOwners")
+  attendanceUnlocks   AttendancePeriodLock[] @relation("PeriodUnlockers")
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+
+  @@index([departmentId, status])
+}
+
+model Role {
+  id          String     @id @default(cuid())
+  code        String     @unique
+  name        String
+  description String?
+  isSystem    Boolean    @default(false)
+  userRoles   UserRole[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model UserRole {
+  userId     String
+  roleId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role       Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  assignedAt DateTime @default(now())
+
+  @@id([userId, roleId])
+  @@index([roleId])
+}
+
+model AttendanceRule {
+  id             String              @id @default(cuid())
+  name           String
+  workStartTime  String
+  workEndTime    String
+  graceMinutes   Int                 @default(0)
+  earliestInTime String?
+  latestOutTime  String?
+  workDays       String              @default("1,2,3,4,5")
+  locationId     String?
+  location       AttendanceLocation? @relation(fields: [locationId], references: [id])
+  effectiveFrom  DateTime
+  effectiveTo    DateTime?
+  isActive       Boolean             @default(true)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([effectiveFrom, effectiveTo, isActive])
+}
+
+model AttendanceLocation {
+  id           String           @id @default(cuid())
+  name         String
+  latitude     Decimal          @db.Decimal(10, 7)
+  longitude    Decimal          @db.Decimal(10, 7)
+  radiusMeters Int              @default(100)
+  isActive     Boolean          @default(true)
+  rules        AttendanceRule[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+}
+
+model Holiday {
+  id           String   @id @default(cuid())
+  name         String
+  holidayDate  DateTime @unique @db.Date
+  isWorkingDay Boolean  @default(false)
+  note         String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([holidayDate, isWorkingDay])
+}
+
+model PunchRecord {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  punchType PunchType
+  punchedAt DateTime
+  source    String
+  latitude  Decimal?  @db.Decimal(10, 7)
+  longitude Decimal?  @db.Decimal(10, 7)
+  requestId String?   @unique
+  createdAt DateTime  @default(now())
+
+  @@index([userId, punchedAt])
+  @@index([punchedAt, punchType])
+}
+
+model AttendanceDaySummary {
+  id                String           @id @default(cuid())
+  userId            String
+  user              User             @relation(fields: [userId], references: [id])
+  attendanceDate    DateTime         @db.Date
+  status            AttendanceStatus
+  checkInAt         DateTime?
+  checkOutAt        DateTime?
+  lateMinutes       Int              @default(0)
+  earlyLeaveMinutes Int              @default(0)
+  note              String?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  @@unique([userId, attendanceDate])
+  @@index([attendanceDate, status])
+}
+
+model LeaveRequest {
+  id          String        @id @default(cuid())
+  userId      String
+  user        User          @relation(fields: [userId], references: [id])
+  leaveType   String
+  startAt     DateTime
+  endAt       DateTime
+  reason      String
+  status      RequestStatus @default(PENDING)
+  withdrawnAt DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([userId, startAt, endAt])
+  @@index([status, createdAt])
+}
+
+model CorrectionRequest {
+  id             String        @id @default(cuid())
+  userId         String
+  user           User          @relation(fields: [userId], references: [id])
+  attendanceDate DateTime      @db.Date
+  requestedInAt  DateTime?
+  requestedOutAt DateTime?
+  reason         String
+  status         RequestStatus @default(PENDING)
+  withdrawnAt    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  @@index([userId, attendanceDate])
+  @@index([status, createdAt])
+}
+
+model ApprovalRecord {
+  id          String           @id @default(cuid())
+  requestType String
+  requestId   String
+  approverId  String
+  approver    User             @relation("UserApprovals", fields: [approverId], references: [id])
+  decision    ApprovalDecision
+  comment     String?
+  createdAt   DateTime         @default(now())
+
+  @@index([requestType, requestId, createdAt])
+  @@index([approverId, createdAt])
+}
+
+model AttendancePeriodLock {
+  id           String    @id @default(cuid())
+  periodMonth  DateTime  @unique @db.Date
+  isLocked     Boolean   @default(true)
+  lockedAt     DateTime  @default(now())
+  lockedById   String
+  lockedBy     User      @relation("PeriodLockOwners", fields: [lockedById], references: [id])
+  unlockedAt   DateTime?
+  unlockedById String?
+  unlockedBy   User?     @relation("PeriodUnlockers", fields: [unlockedById], references: [id])
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([periodMonth, isLocked])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  action     String
+  resource   String
+  resourceId String?
+  detail     Json?
+  createdAt  DateTime @default(now())
+
+  @@index([resource, resourceId])
+  @@index([actorId, createdAt])
+}
